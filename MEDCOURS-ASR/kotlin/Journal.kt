@@ -40,8 +40,17 @@ class Journal(private val root: File, private val sync: (File) -> Unit) {
         return f.readText().trim().takeIf { it in STATES } ?: "interrupted"
     }
     fun setState(id: String, state: String) { require(state in STATES); check(session(id).isDirectory); atomic(File(session(id),"state"),state.toByteArray()) }
+    // Seal is an independently persisted expectation from the recorder, not inferred at recovery.
+    fun finish(id: String, frames: Long, chunks: Long) {
+        check(state(id)=="recording"); require(frames in 1..8L*3600*RATE && chunks in 1..frames)
+        val dir=session(id); val last=ChunkCodec.read(File(dir,"${chunks-1}.pcm"))
+        check(last.start+last.frames==frames && !File(dir,"$chunks.pcm").exists()) { "Incomplete final audio" }
+        val payload="$frames:$chunks"
+        atomic(File(dir,"seal"),(payload+":"+fingerprint(payload.toByteArray())).toByteArray())
+        setState(id,"finished")
+    }
     fun append(id: String, seq: Long, chunk: Chunk): File {
-        check(state(id)=="recording"); require(seq in 0 until Long.MAX_VALUE)
+        check(state(id)=="recording" && !File(session(id),"seal").exists()); require(seq in 0 until Long.MAX_VALUE)
         val dir=session(id)
         if(seq>0) {
             val previous=ChunkCodec.read(File(dir,"${seq-1}.pcm"))
@@ -78,6 +87,15 @@ class Journal(private val root: File, private val sync: (File) -> Unit) {
             if (c.start > end) issues += "audio_gap:$end:${c.start}"
             end=c.start+c.frames; segments += Segment(seq,Span(c.start,end),f,fingerprint(ChunkCodec.encode(c)))
         }
+        val seal=File(dir,"seal")
+        if(seal.exists()) {
+            val fields=runCatching { require(seal.length() in 1..160); seal.readText().split(':') }.getOrNull()
+            val frames=fields?.getOrNull(0)?.toLongOrNull(); val chunks=fields?.getOrNull(1)?.toLongOrNull()
+            if(fields?.size!=3 || frames==null || chunks==null || frames !in 1..8L*3600*RATE || chunks !in 1..frames ||
+                fields[2]!=fingerprint("$frames:$chunks".toByteArray())) issues += "invalid_seal"
+            else if(end!=frames || segments.size.toLong()!=chunks || segments.lastOrNull()?.seq!=chunks-1)
+                issues += "sealed_length_mismatch:expected_frames=$frames:actual_frames=$end:expected_chunks=$chunks:actual_chunks=${segments.size}"
+        } else if(state(id)=="finished") issues += "unsealed_legacy_session"
         if (segments.isEmpty()) issues += "no_valid_audio"
         return Inspection(segments,issues)
     }
