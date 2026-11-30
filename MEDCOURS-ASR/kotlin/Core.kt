@@ -12,8 +12,12 @@ import java.security.MessageDigest
 const val RATE = 16000
 const val MAX_FRAMES = RATE * 5
 private const val HEADER = 52
-private val MAGIC = byteArrayOf(77, 67, 48, 49)
-private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+private val MAGIC = byteArrayOf(77, 67, 48, 50)
+private fun sha(start: Long, frames: Long, pcm: ByteArray): ByteArray {
+    val digest = MessageDigest.getInstance("SHA-256")
+    digest.update(ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putLong(start).putLong(frames).array())
+    return digest.digest(pcm)
+}
 
 class Chunk(val start: Long, val pcm: ByteArray) {
     val frames: Int get() = pcm.size / 2
@@ -21,8 +25,11 @@ class Chunk(val start: Long, val pcm: ByteArray) {
 }
 
 object ChunkCodec {
-    fun encode(c: Chunk): ByteArray = ByteBuffer.allocate(HEADER + c.pcm.size).order(ByteOrder.LITTLE_ENDIAN)
-        .put(MAGIC).putLong(c.start).putLong(c.frames.toLong()).put(sha(c.pcm)).put(c.pcm).array()
+    fun encode(c: Chunk): ByteArray {
+        val pcm = c.pcm.copyOf(); val frames = pcm.size.toLong() / 2
+        return ByteBuffer.allocate(HEADER + pcm.size).order(ByteOrder.LITTLE_ENDIAN)
+            .put(MAGIC).putLong(c.start).putLong(frames).put(sha(c.start, frames, pcm)).put(pcm).array()
+    }
     fun read(file: File): Chunk {
         DataInputStream(file.inputStream().buffered()).use { input ->
             val header = ByteArray(HEADER); input.readFully(header)
@@ -31,7 +38,7 @@ object ChunkCodec {
             val start = b.long; val frames = b.long; val hash = ByteArray(32); b.get(hash)
             require(frames in 1..MAX_FRAMES.toLong())
             val pcm = ByteArray(frames.toInt() * 2); input.readFully(pcm)
-            require(input.read() == -1 && MessageDigest.isEqual(hash, sha(pcm)))
+            require(input.read() == -1 && MessageDigest.isEqual(hash, sha(start, frames, pcm)))
             return Chunk(start, pcm)
         }
     }
@@ -41,7 +48,7 @@ object ChunkCodec {
         require(seq >= 0 && dir.isDirectory)
         val dest = File(dir, "$seq.pcm"); val temp = File(dir, "$seq.tmp")
         if (dest.exists()) {
-            val old = read(dest); require(old.start == chunk.start && old.pcm.contentEquals(chunk.pcm)); return dest
+            val old = read(dest); require(old.start == chunk.start && old.pcm.contentEquals(chunk.pcm)); syncDirectory(dir); return dest
         }
         check(temp.createNewFile()) { "recovery required" }
         FileOutputStream(temp).use { it.write(encode(chunk)); it.fd.sync() }
