@@ -1,5 +1,7 @@
-# DIRECTION — 2026-11-30
-Mission ouverte. B0/B1 : périmètre et règles du dépôt identifiés. B2/B3 : architecture candidate et risques documentés. B4/B5 : noyau Python testé en environnement Linux isolé ; 26 tests à la dernière exécution, dont trois arrêts brutaux de processus. Aucun test Android, aucune mesure ASR ni APK. B6/B7 ouverts.
-Base du dépôt : 0dc3ffba875b89fecbf8c720908f562bd0e580a7. Branche isolée medcours-asr-20261130. Pas de fusion ni de release.
-Prochaine étape : importer et vérifier le noyau, finaliser le port Android (service micro, journal atomique, worker ASR, UI), vérifier les fichiers de modèles et la licence, construire sur SDK Android, tester installation et endurance sur appareil.
-Blocage actuel : environnement local sans SDK Android/Gradle détectés ; pas d'autorisation CI payante. Aucun résultat matériel déduit du laboratoire.
+# DIRECTION — 2026-11-30, checkpoint C1
+Mission ouverte. B0/B1 : périmètre et politiques du dépôt lus. B2/B3 : architecture et audit 20 axes. B4 : candidate source Android 0.1.0-alpha créée sur branche isolée. B5 : 33 tests Python et 36 Kotlin réussis, stress synthétique 30 min et 8 h réconcilié, 19/19 empreintes source relues. B6/B7 non qualifiés.
+Source checkpoint vérifié : 1826aca8f4800a53e4a9e46198dc84acb51d4955 ; preuves dans VALIDATION.md et AUDIT_20.md.
+Architecture effective : Kotlin MC02 journal de fichiers, référence Python SQLite, service de capture Android et adaptateur Canary offline source non compilés. Le journal SQLite Android pour recherche n'est pas intégré. Mode différé seulement.
+Blocages : environnement local sans SDK Android ni Gradle ni AAR, accès réseau direct GitHub non résolu ; GitHub Actions non dispatchée conformément à la politique racine. Aucun accès ou changement au HP, aucun déploiement, aucune release.
+Prochaine action : obtenir AAR officielle et vérifier licence/digest/ABI, compiler debug dans environnement SDK autorisé avec build minimal, corriger erreurs ; tests Android instrumentés et appareil (permissions, capture écran éteint, redémarrage, appels, thermique, disque). Benchmark apparié Canary/Whisper/Parakeet avec audio français médical consenti. Finaliser reprise réelle, audio export/lecture, annulation ASR, UI, corpus, qualité et mode hybride seulement après preuves.
+Les 20 axes sont revus, pas 20 cycles complets Android validés. Voir limites détaillées.
