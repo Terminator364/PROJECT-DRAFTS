@@ -64,8 +64,9 @@ class MainActivity : Activity() {
         else if(code==21) RuntimeState.message="Permissions micro/notification nécessaires pour enregistrer"
     }
     private fun startCapture() {
-        try { startForegroundService(Intent(this,RecorderService::class.java)); RuntimeState.message="Démarrage demandé" }
-        catch(e:Exception) { RuntimeState.message="Démarrage refusé : ${e.javaClass.simpleName}" }
+        if(!RuntimeState.mode.compareAndSet("idle","starting")) return
+        try { RuntimeState.message="Démarrage demandé"; startForegroundService(Intent(this,RecorderService::class.java)) }
+        catch(e:Exception) { RuntimeState.mode.compareAndSet("starting","idle"); RuntimeState.message="Démarrage refusé : ${e.javaClass.simpleName}" }
     }
     private fun job(mode:String, action:()->Unit) {
         if(!RuntimeState.mode.compareAndSet("idle",mode)) return
