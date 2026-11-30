@@ -51,7 +51,7 @@ class RecorderService : Service() {
         val queue=ArrayBlockingQueue<Packet>(3); val done=AtomicBoolean(false); val failure=AtomicReference<Throwable?>(null)
         val store=journal(this); val pm=requireNotNull(getSystemService(PowerManager::class.java))
         val lock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"medcours:capture")
-        var reason:String?=null; var pending:Packet?=null
+        var reason:String?=null; var pending:Packet?=null; var expectedFrames=0L; var expectedChunks=0L
         try {
             lock.acquire(9L*3600*1000); val sid=store.create(); id=sid
             val min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
@@ -85,7 +85,8 @@ class RecorderService : Service() {
                     if(start+used/2>=8L*3600*RATE) break
                 }
             }
-            enqueue()
+            enqueue(); expectedFrames=start; expectedChunks=seq
+            check(expectedFrames>0) { "Aucun audio capturé" }
         } catch(t:Throwable) { reason=t.message ?: t.javaClass.simpleName }
         finally {
             try { rec?.stop() } catch(_:Exception) {} ; try { rec?.release() } catch(_:Exception) {}
@@ -96,7 +97,7 @@ class RecorderService : Service() {
                 try { writer.join(1000) } catch(_:InterruptedException) { reason="Interruption" }
             }
             if(failure.get()!=null) reason="Erreur de sauvegarde"
-            try { id?.let { store.setState(it,if(reason==null) "finished" else "failed") } } catch(_:Exception) { reason="État final non sauvegardé" }
+            try { id?.let { if(reason==null) store.finish(it,expectedFrames,expectedChunks) else store.setState(it,"failed") } } catch(_:Exception) { reason="État final non sauvegardé" }
             if(lock.isHeld) lock.release()
             finish(reason?.let { "Cours interrompu : $it" } ?: "Cours sauvegardé")
         }
