@@ -10,6 +10,8 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import medcours.core.*
 import java.util.concurrent.ArrayBlockingQueue
@@ -22,9 +24,9 @@ class RecorderService : Service() {
     private var worker: Thread? = null
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "stop") { stopping.set(true); return START_NOT_STICKY }
+        if (intent?.action == "stop") { stopping.set(true); if(worker==null) stopSelf(); return START_NOT_STICKY }
         if (worker != null) return START_NOT_STICKY
-        if (!RuntimeState.mode.compareAndSet("idle","recording")) { stopSelf(); return START_NOT_STICKY }
+        if (!RuntimeState.mode.compareAndSet("starting","recording")) { stopSelf(); return START_NOT_STICKY }
         try {
             check(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED)
             val manager=requireNotNull(getSystemService(NotificationManager::class.java))
@@ -36,7 +38,10 @@ class RecorderService : Service() {
                 .setContentIntent(open).addAction(Notification.Action.Builder(null,"Arrêter",stop).build()).build()
             if(Build.VERSION.SDK_INT>=29) startForeground(11,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) else startForeground(11,notification)
             stopping.set(false); RuntimeState.durationSec=0; RuntimeState.message="Préparation du microphone"
-            worker=Thread({ capture() },"capture").also { it.start() }
+            worker=Thread({
+                try { capture() } catch(t:Throwable) { finish("Cours interrompu : ${t.javaClass.simpleName}") }
+            },"capture")
+            worker!!.start()
         } catch (e: Exception) { RuntimeState.message="Démarrage impossible : ${e.javaClass.simpleName}"; RuntimeState.mode.set("idle"); stopSelf() }
         return START_NOT_STICKY
     }
@@ -93,8 +98,13 @@ class RecorderService : Service() {
             if(failure.get()!=null) reason="Erreur de sauvegarde"
             try { id?.let { store.setState(it,if(reason==null) "finished" else "failed") } } catch(_:Exception) { reason="État final non sauvegardé" }
             if(lock.isHeld) lock.release()
-            RuntimeState.message=reason?.let { "Cours interrompu : $it" } ?: "Cours sauvegardé"
-            RuntimeState.mode.set("idle"); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf()
+            finish(reason?.let { "Cours interrompu : $it" } ?: "Cours sauvegardé")
+        }
+    }
+    private fun finish(message:String) {
+        Handler(Looper.getMainLooper()).post {
+            RuntimeState.message=message; worker=null
+            stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(); RuntimeState.mode.compareAndSet("recording","idle")
         }
     }
     override fun onDestroy() { stopping.set(true); super.onDestroy() }
