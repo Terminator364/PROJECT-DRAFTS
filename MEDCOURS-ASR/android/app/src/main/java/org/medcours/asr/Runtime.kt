@@ -6,9 +6,11 @@ import android.system.OsConstants
 import medcours.core.Journal
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 object RuntimeState {
     val mode = AtomicReference("idle")
+    val cancel = AtomicBoolean(false)
     @Volatile var message = "Prêt"
     @Volatile var durationSec = 0L
 }
