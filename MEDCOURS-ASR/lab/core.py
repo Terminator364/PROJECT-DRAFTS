@@ -5,6 +5,7 @@ RATE=16000
 MAX_FRAMES=RATE*5
 
 def digest(b): return hashlib.sha256(b).hexdigest()
+def record_digest(start,frames,pcm): return digest(struct.pack('<QQ',start,frames)+pcm)
 def syncdir(p):
     fd=os.open(p,os.O_RDONLY); os.fsync(fd); os.close(fd)
 
@@ -26,8 +27,8 @@ class Store:
         if len(sid)!=32 or any(c not in '0123456789abcdef' for c in sid) or type(seq)!=int or seq<0: raise ValueError('id')
         return self.root/f'{sid}-{seq}.pcm'
     def write(self,sid,seq,start,pcm,crash=None):
-        if not pcm or len(pcm)%2 or len(pcm)>MAX_FRAMES*2 or start<0: raise ValueError('invalid pcm')
-        p=self.path(sid,seq); h=digest(pcm); frames=len(pcm)//2
+        if not pcm or len(pcm)%2 or len(pcm)>MAX_FRAMES*2 or not 0<=start<=2**63-1-len(pcm)//2: raise ValueError('invalid pcm')
+        p=self.path(sid,seq); frames=len(pcm)//2; h=record_digest(start,frames,pcm)
         # Single recorder per session, enforced by Android service; DB write lock prevents simultaneous publication.
         self.db.execute('BEGIN IMMEDIATE')
         try:
@@ -40,7 +41,7 @@ class Store:
             if seq!=end[1]+1 or start<end[0]: raise ValueError('order/overlap')
             if start>end[0]: self.db.execute('INSERT OR IGNORE INTO gap VALUES (?,?,?,?)',(sid,end[0],start,'capture_gap'))
             # Self-describing header makes orphan recovery possible after rename before DB commit.
-            payload=struct.pack('<4sQQ32s',b'MC01',start,frames,bytes.fromhex(h))+pcm
+            payload=struct.pack('<4sQQ32s',b'MC02',start,frames,bytes.fromhex(h))+pcm
             tmp=p.with_suffix('.tmp')
             with open(tmp,'wb') as f: f.write(payload); f.flush(); os.fsync(f.fileno())
             if crash=='tmp': os._exit(71)
@@ -56,7 +57,7 @@ class Store:
         with open(p,'rb') as f: raw=f.read(MAX_FRAMES*2+53)
         if len(raw)<52: raise ValueError('short')
         magic,start,frames,h=struct.unpack('<4sQQ32s',raw[:52]); pcm=raw[52:]
-        if magic!=b'MC01' or not 0<frames<=MAX_FRAMES or len(pcm)!=frames*2 or digest(pcm)!=h.hex(): raise ValueError('corrupt')
+        if magic!=b'MC02' or not 0<frames<=MAX_FRAMES or start>2**63-1-frames or len(pcm)!=frames*2 or record_digest(start,frames,pcm)!=h.hex(): raise ValueError('corrupt')
         return start,frames,h.hex(),pcm
     def recover(self):
         # Must run only before recorder/worker starts. Preserve suspect files for investigation.
