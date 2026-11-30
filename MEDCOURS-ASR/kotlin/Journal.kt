@@ -124,8 +124,20 @@ class Journal(private val root: File, private val sync: (File) -> Unit) {
     fun readResult(id: String, model: String, audio: AudioWindow): String? {
         val f=resultFile(id,model,audio.span)
         if (!f.isFile || f.length()>262144) return null
-        val raw=f.readText(); val i=raw.indexOf('\n'); if (i!=64 || raw.substring(0,i)!=audio.sourceHash) return null
-        return raw.substring(i+1)
+        val raw=f.inputStream().use { input ->
+            val bytes=ByteArray(262145); var n=0
+            while(n<bytes.size) { val count=input.read(bytes,n,bytes.size-n); if(count<0) break; if(count==0) return null; n+=count }
+            if(n==bytes.size) return null
+            bytes.copyOf(n)
+        }
+        // TR02 covers the transcript as well as its source identity; legacy files are unverified.
+        val prefix=("TR02\n"+audio.sourceHash+"\n").toByteArray(Charsets.UTF_8)
+        if(raw.size<prefix.size+65 || !raw.copyOfRange(0,prefix.size).contentEquals(prefix) || raw[prefix.size+64]!=10.toByte()) return null
+        val hash=raw.copyOfRange(prefix.size,prefix.size+64).toString(Charsets.US_ASCII)
+        val bytes=raw.copyOfRange(prefix.size+65,raw.size)
+        if(hash!=fingerprint(bytes)) return null
+        val text=bytes.toString(Charsets.UTF_8)
+        return text.takeIf { it.toByteArray(Charsets.UTF_8).contentEquals(bytes) }
     }
     fun saveResult(id: String, model: String, inspection: Inspection, audio: AudioWindow, text: String) {
         require(text.toByteArray().size<=262000)
@@ -133,7 +145,11 @@ class Journal(private val root: File, private val sync: (File) -> Unit) {
         val f=resultFile(id,model,audio.span); val dir=f.parentFile!!
         if (!dir.isDirectory) { check(dir.mkdirs()); sync(dir.parentFile!!); sync(session(id)) }
         val old=readResult(id,model,audio); if (old!=null) { check(old==text) { "conflicting result" }; return }
-        check(!f.exists()) { "existing invalid result; preserve for audit" }
-        atomic(f,(audio.sourceHash+"\n"+text).toByteArray())
+        if(f.exists()) {
+            val quarantine=File(dir,f.name+".invalid-"+UUID.randomUUID())
+            Files.move(f.toPath(),quarantine.toPath(),StandardCopyOption.ATOMIC_MOVE); sync(dir)
+        }
+        val bytes=text.toByteArray(Charsets.UTF_8)
+        atomic(f,("TR02\n"+audio.sourceHash+"\n"+fingerprint(bytes)+"\n").toByteArray(Charsets.UTF_8)+bytes)
     }
 }
