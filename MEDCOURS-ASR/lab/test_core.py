@@ -62,4 +62,24 @@ class Test(unittest.TestCase):
   self.s.recover(); self.assertEqual(self.count('gap'),1)
  def test26_multichunk(self):
   self.s.write(self.sid,0,0,self.pcm); self.s.write(self.sid,1,100,self.pcm); self.s.queue(self.sid,50,150,'m'); self.assertEqual(self.count('job'),1)
+ def test27_delete_before_queue(self):
+  self.s.write(self.sid,0,0,self.pcm); self.s.path(self.sid,0).unlink()
+  with self.assertRaises(ValueError): self.s.queue(self.sid,0,100,'m')
+  self.assertEqual(self.count('gap'),1); self.assertEqual(self.count('job'),0)
+ def test28_delete_before_claim(self):
+  self.s.write(self.sid,0,0,self.pcm); self.s.queue(self.sid,0,100,'m'); self.s.path(self.sid,0).unlink()
+  self.assertIsNone(self.s.claim()); self.assertEqual(self.s.db.execute('SELECT status FROM job').fetchone()[0],'invalid_audio')
+ def test29_delete_before_complete(self):
+  self.s.write(self.sid,0,0,self.pcm); self.s.queue(self.sid,0,100,'m'); j=self.s.claim(); self.s.path(self.sid,0).unlink()
+  with self.assertRaises(ValueError): self.s.complete(j,'text')
+  self.assertEqual(self.s.db.execute('SELECT status FROM job').fetchone()[0],'invalid_audio')
+ def test30_finish(self):
+  self.s.write(self.sid,0,0,self.pcm); self.s.finish(self.sid); self.s.recover()
+  self.assertEqual(self.s.db.execute('SELECT status FROM session').fetchone()[0],'finished')
+  with self.assertRaises(ValueError): self.s.write(self.sid,1,100,self.pcm)
+  self.s.queue(self.sid,0,100,'m'); self.assertIsNotNone(self.s.claim())
+ def test31_skip_bad_job(self):
+  self.s.write(self.sid,0,0,self.pcm); self.s.write(self.sid,1,100,self.pcm)
+  self.s.queue(self.sid,0,100,'m'); self.s.queue(self.sid,100,200,'m'); self.s.path(self.sid,0).unlink()
+  self.assertEqual(self.s.claim()[1:3],(100,200))
 if __name__=='__main__': unittest.main(verbosity=2)
