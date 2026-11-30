@@ -29,3 +29,29 @@ b862c2fa62f59b4de774c8325ed0ba96ce618e75 android/build.gradle.kts
 923f604f51351551b7c0a985cd06a4a1eb6b4a05 android/core/build.gradle.kts
 bb2d73a745d6d24bfa5f229a07d3fb77f42f12e5 android/settings.gradle.kts
 ```
+
+## C2 — 2026-11-30 — 0.1.1-alpha
+Sources checkpoint e899f699b4c002d5f981ae237b6b66e645639d42. Reproduction :
+- lab : python -m unittest -q (33 PASS).
+- kotlin : kotlinc Core.kt Journal.kt Test.kt JournalTest.kt -include-runtime -d tests.jar ; java -jar tests.jar (24+20 PASS).
+- kotlin : kotlinc Core.kt Journal.kt AudioExport.kt AudioExportTest.kt -include-runtime -d export.jar ; java -jar export.jar fixture.wav (10 PASS). Oracle indépendant Python wave : mono, largeur 2, 16 kHz, 4 frames, valeurs PCM (0,16384,-16384,32767), exact.
+- android : python -m unittest -q test_build_candidate (6 PASS). Fixtures ZIP synthétiques ; aucun binaire natif exécuté. python build_candidate.py : ready=false, exit 2 ; Gradle/SDK API35/AAR absents.
+- stress 30 min C2 : 360 blocs, 95 fenêtres, 30 304 000 échantillons, 57 618 805 octets, écriture 1203 ms, inspection 273 ms, lecture 574 ms, 0 anomalie. Test avant changement TR02 (pas utilisé par stress). 8 h C1 non répété.
+- Comparaison C1/C2 : compilation séparée du code C1 dont blob SHA correspond au dépôt, suppression dernier bloc après fin : C1 tail_detected=false ; C2 tail_detected=true. Outilleur 1/1, base 0/1, admission false.
+- 13 fichiers C2 relus, tous identiques aux blobs locaux :
+```
+33456dccce60ac4a369140c84c8fdc4032e51efe kotlin/Journal.kt
+57816a76260b20f36e36a978231d9a87b56f4e0d kotlin/JournalTest.kt
+94d3c7a6f9ecf7598dad040a96eb83621e39fbc8 kotlin/AudioExport.kt
+5271d3654630ca4f84cb040ae76b956865978a97 kotlin/AudioExportTest.kt
+82f24bf78e067a8c7c7734f0721aecfa048fb6a9 kotlin/StressTest.kt
+0493c39e8466d2d10520bb95a2c950911bca9a3d android/app/src/main/java/org/medcours/asr/RecorderService.kt
+feb194828a745edee3f354edd89f5b35f05ca84d android/app/src/main/java/org/medcours/asr/Runtime.kt
+0a932d553b26141cd5c97db713f0132b4c5c3758 android/app/src/main/java/org/medcours/asr/Transcriber.kt
+e75ae6dbf5cee13fa73850382dc231b121711e1b android/app/src/main/java/org/medcours/asr/MainActivity.kt
+5346fffc5328f993fe4a50eab352a5e6dc9638f0 android/build_candidate.py
+010fafef43e91b6a1621bc906e11ea5a14af068a android/test_build_candidate.py
+0caba5e796bb3d2f9c1d58d5530bdaf9f264fd18 android/app/build.gradle.kts
+986b7c883c6c8c9c22b038acccf973aec6fa7616 android/.gitignore
+```
+Total 93 tests portables. Oracle, stress et comparaison C1/C2 comptés séparément. Aucune mesure de modèle, aucun test APK ni Android réel.
