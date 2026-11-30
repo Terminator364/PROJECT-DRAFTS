@@ -20,6 +20,9 @@ fun main() {
         test("trailing data") { val f=File(dir,"trailing"); f.writeBytes(ChunkCodec.encode(Chunk(0,pcm))+1.toByte()); rejected { ChunkCodec.read(f) } }
         test("truncated") { val f=File(dir,"truncated"); f.writeBytes(ChunkCodec.encode(Chunk(0,pcm)).dropLast(1).toByteArray()); rejected { ChunkCodec.read(f) } }
         test("checksum") { val f=File(dir,"corrupt"); val b=ChunkCodec.encode(Chunk(0,pcm)); b[b.lastIndex]=99; f.writeBytes(b); rejected { ChunkCodec.read(f) } }
+        test("header tamper") { val f=File(dir,"header"); val b=ChunkCodec.encode(Chunk(0,pcm)); b[4]=1; f.writeBytes(b); rejected { ChunkCodec.read(f) } }
+        test("retry directory sync") { var count=0; val retry: (File)->Unit = { count++; if(count==1) error("sync failed") else sync(it) }; rejected { ChunkCodec.publish(dir,2,Chunk(2,pcm),retry) }; ChunkCodec.publish(dir,2,Chunk(2,pcm),retry); check(count==2) }
+        test("python wire format") { val expected = "4d433032" + "0000000000000000" + "0200000000000000" + "c8bdfaa11bef3bbfa4960fa02ed895708282e00e5063dfe21ac07bb4e65e873a" + "01000200"; check(ChunkCodec.encode(Chunk(0,pcm)).joinToString("") { "%02x".format(it.toInt() and 255) }==expected) }
         test("oversize") { rejected { Chunk(0,ByteArray(MAX_FRAMES*2+2)) } }
         test("overflow") { rejected { Chunk(Long.MAX_VALUE,pcm) } }
         test("negative") { rejected { Chunk(-1,pcm) } }
