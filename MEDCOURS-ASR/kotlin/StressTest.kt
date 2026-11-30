@@ -13,7 +13,7 @@ fun stress(minutes:Int = 30) {
     val sync: (File)->Unit={ FileChannel.open(it.toPath(),StandardOpenOption.READ).use { c -> c.force(true) } }
     try {
         val j=Journal(root,sync); val sid=j.create(); val pcm=ByteArray(MAX_FRAMES*2); val count=minutes*60/5
-        val writeMs=measureTimeMillis { for(seq in 0 until count) { pcm[0]=(seq and 255).toByte(); j.append(sid,seq.toLong(),Chunk(seq.toLong()*MAX_FRAMES,pcm)) }; j.setState(sid,"finished") }
+        val writeMs=measureTimeMillis { for(seq in 0 until count) { pcm[0]=(seq and 255).toByte(); j.append(sid,seq.toLong(),Chunk(seq.toLong()*MAX_FRAMES,pcm)) }; j.finish(sid,count.toLong()*MAX_FRAMES,count.toLong()) }
         println("WRITE_COMPLETE chunks=$count write_ms=$writeMs")
         val t=System.nanoTime(); val i=j.inspect(sid); val inspectMs=(System.nanoTime()-t)/1000000
         check(i.issues.isEmpty() && i.segments.size==count)
