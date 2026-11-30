@@ -89,28 +89,53 @@ class Store:
                     self.db.execute("UPDATE chunk SET state='corrupt' WHERE sid=? AND seq=?",(sid,seq))
                     self.db.execute('INSERT OR IGNORE INTO gap VALUES (?,?,?,?)',(sid,start,start+frames,'corrupt_or_missing'))
                     self.db.execute("UPDATE job SET status='invalid_audio' WHERE sid=? AND a<? AND b>?",(sid,start+frames,start))
+    def _verified_coverage(self,sid,a,b):
+        # Bounded window validation at each job transition. Must run inside a write transaction.
+        rows=self.db.execute("SELECT seq,start,frames,sha,state FROM chunk WHERE sid=? AND start<? AND start+frames>? ORDER BY start",(sid,b,a)).fetchall()
+        covered=a; valid=True
+        for seq,start,frames,h,state in rows:
+            if state!='ok' or start>covered: valid=False
+            if state=='ok':
+                try: intact=self.read_file(self.path(sid,seq))[:3]==(start,frames,h)
+                except (OSError,ValueError): intact=False
+                if not intact:
+                    valid=False
+                    self.db.execute("UPDATE chunk SET state='corrupt' WHERE sid=? AND seq=?",(sid,seq))
+                    self.db.execute('INSERT OR IGNORE INTO gap VALUES (?,?,?,?)',(sid,start,start+frames,'corrupt_or_missing'))
+                    self.db.execute("UPDATE job SET status='invalid_audio' WHERE sid=? AND a<? AND b>?",(sid,start+frames,start))
+            covered=max(covered,start+frames)
+        return valid and covered>=b
+    def finish(self,sid):
+        with self.db:
+            n=self.db.execute("UPDATE session SET status='finished' WHERE id=? AND status='recording'",(sid,)).rowcount
+            if n!=1: raise ValueError('not recording')
     def queue(self,sid,a,b,model):
         if not 0<=a<b or b-a>RATE*30 or not model: raise ValueError('window')
+        self.db.execute('BEGIN IMMEDIATE')
         with self.db:
-            # Require continuous, durable, valid audio for the entire job.
-            rows=self.db.execute("SELECT start,frames,state FROM chunk WHERE sid=? AND start<? AND start+frames>? ORDER BY start",(sid,b,a))
-            covered=a
-            for start,frames,state in rows:
-                if state!='ok' or start>covered: raise ValueError('unavailable audio')
-                covered=max(covered,start+frames)
-            if covered<b: raise ValueError('unavailable audio')
-            self.db.execute("INSERT OR IGNORE INTO job VALUES (?,?,?,?, 'pending',NULL)",(sid,a,b,model))
+            valid=self._verified_coverage(sid,a,b)
+            if valid: self.db.execute("INSERT OR IGNORE INTO job VALUES (?,?,?,?, 'pending',NULL)",(sid,a,b,model))
+        if not valid: raise ValueError('unavailable audio')
     def claim(self):
         self.db.execute('BEGIN IMMEDIATE')
-        try:
-            j=self.db.execute("SELECT sid,a,b,model FROM job WHERE status='pending' ORDER BY sid,a LIMIT 1").fetchone()
-            if j: self.db.execute("UPDATE job SET status='running' WHERE sid=? AND a=? AND b=? AND model=?",j)
-            self.db.commit(); return j
-        except BaseException: self.db.rollback(); raise
-    def complete(self,j,text):
         with self.db:
-            n=self.db.execute("UPDATE job SET status='done',text=? WHERE sid=? AND a=? AND b=? AND model=? AND status='running'",(text,*j)).rowcount
-            if n!=1: raise ValueError('not claimed')
+            while True:
+                j=self.db.execute("SELECT sid,a,b,model FROM job WHERE status='pending' ORDER BY sid,a LIMIT 1").fetchone()
+                if not j: return None
+                if self._verified_coverage(*j[:3]):
+                    self.db.execute("UPDATE job SET status='running' WHERE sid=? AND a=? AND b=? AND model=?",j)
+                    return j
+                self.db.execute("UPDATE job SET status='invalid_audio' WHERE sid=? AND a=? AND b=? AND model=?",j)
+    def complete(self,j,text):
+        self.db.execute('BEGIN IMMEDIATE')
+        with self.db:
+            valid=self._verified_coverage(*j[:3])
+            if valid:
+                n=self.db.execute("UPDATE job SET status='done',text=? WHERE sid=? AND a=? AND b=? AND model=? AND status='running'",(text,*j)).rowcount
+            else:
+                self.db.execute("UPDATE job SET status='invalid_audio' WHERE sid=? AND a=? AND b=? AND model=?",j)
+                n=0
+        if n!=1: raise ValueError('not claimed or invalid audio')
 
 def policy(free_mb, low_memory, battery, thermal, charging, recording, backlog_sec, calibrated=False):
     # Thresholds are initial engineering proposals, not measured hardware properties.
