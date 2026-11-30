@@ -40,7 +40,16 @@ class Journal(private val root: File, private val sync: (File) -> Unit) {
         return f.readText().trim().takeIf { it in STATES } ?: "interrupted"
     }
     fun setState(id: String, state: String) { require(state in STATES); check(session(id).isDirectory); atomic(File(session(id),"state"),state.toByteArray()) }
-    fun append(id: String, seq: Long, chunk: Chunk): File { check(state(id)=="recording"); return ChunkCodec.publish(session(id),seq,chunk,sync) }
+    fun append(id: String, seq: Long, chunk: Chunk): File {
+        check(state(id)=="recording"); require(seq in 0 until Long.MAX_VALUE)
+        val dir=session(id)
+        if(seq>0) {
+            val previous=ChunkCodec.read(File(dir,"${seq-1}.pcm"))
+            require(chunk.start>=previous.start+previous.frames) { "overlapping audio" }
+        }
+        check(!File(dir,"${seq+1}.pcm").exists() || File(dir,"$seq.pcm").exists()) { "insertion into published sequence" }
+        return ChunkCodec.publish(dir,seq,chunk,sync)
+    }
     fun recover(id: String): Inspection {
         val dir=session(id); check(dir.isDirectory)
         if (state(id)=="recording" || !File(dir,"state").exists()) setState(id,"interrupted")
@@ -75,8 +84,12 @@ class Journal(private val root: File, private val sync: (File) -> Unit) {
     fun readWindow(inspection: Inspection, span: Span): AudioWindow {
         require(span.b-span.a<=30L*RATE)
         val bytes=ByteArray(((span.b-span.a)*2).toInt()); var cursor=span.a
-        for (s in inspection.segments) {
-            if (s.span.b<=span.a || s.span.a>=span.b) continue
+        val segments=inspection.segments
+        var lo=0; var hi=segments.size
+        while(lo<hi) { val mid=lo+(hi-lo)/2; if(segments[mid].span.b<=span.a) lo=mid+1 else hi=mid }
+        for (index in lo until segments.size) {
+            val s=segments[index]
+            if(s.span.a>=span.b) break
             val a=maxOf(span.a,s.span.a); val b=minOf(span.b,s.span.b); check(a==cursor) { "gap" }
             val c=ChunkCodec.read(s.file); check(fingerprint(ChunkCodec.encode(c))==s.fingerprint) { "source changed" }
             c.pcm.copyInto(bytes,((a-span.a)*2).toInt(),((a-s.span.a)*2).toInt(),((b-s.span.a)*2).toInt()); cursor=b
