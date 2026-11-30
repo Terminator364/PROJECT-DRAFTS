@@ -40,4 +40,5 @@ fun main() {
         test("deferred") { check(Governor(1).decide(good.copy(recording=false,battery=24))==Mode.PAUSE); check(Governor(1).decide(good.copy(recording=false,charging=true,battery=24))==Mode.ASR) }
     } finally { dir.deleteRecursively() }
     println("$n tests PASS")
+    journalTests()
 }
