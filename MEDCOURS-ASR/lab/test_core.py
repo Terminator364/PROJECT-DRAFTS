@@ -62,3 +62,4 @@ class Test(unittest.TestCase):
   self.s.recover(); self.assertEqual(self.count('gap'),1)
  def test26_multichunk(self):
   self.s.write(self.sid,0,0,self.pcm); self.s.write(self.sid,1,100,self.pcm); self.s.queue(self.sid,50,150,'m'); self.assertEqual(self.count('job'),1)
+if __name__=='__main__': unittest.main(verbosity=2)
