@@ -39,6 +39,7 @@ object Transcriber {
         val j=journal(c); val bundle=Models.active(c); val i=j.recover(id); val jobs=plan(i); check(jobs.isNotEmpty()) { "Aucun audio valide" }
         CanaryEngine(bundle).use { engine ->
             for((n,span) in jobs.withIndex()) {
+                if(RuntimeState.cancel.get()) { RuntimeState.message="Transcription mise en pause ; reprise possible"; return }
                 check(permitted(c)) { "Transcription suspendue ; segments sauvegardés" }
                 RuntimeState.message="Transcription ${n+1}/${jobs.size}"
                 val audio=j.readWindow(i,span)
