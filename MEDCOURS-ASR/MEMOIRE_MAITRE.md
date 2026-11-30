@@ -1,0 +1,6 @@
+# MEMOIRE MAITRE
+## 2026-11-30 — Initialisation
+Décision : privilégier la conservation du cours plutôt que le direct. Séparer capture, file persistante et ASR ; défaut économique, hybride seulement après calibration.
+Outilleur universel 0.6.3 : préparer_travail a retourné patrimoine snapshot 1.1.12 sans résultat, piste BTF-033 SQLite (non qualifiée). Épinglage sherpa-onnx a échoué : réponse GitHub trop grande. Repli lecture commit GitHub puis examen Outilleur du fichier sherpa-onnx/kotlin-api/OfflineRecognizer.kt à 073310f639f5d368678de54bd83275d3247bd367, blob 2b8a9ad6cc006a6b9ce7df763c4c605c09726872. Contrat observé : OfflineCanaryModelConfig encoder/decoder/srcLang/tgtLang/usePnc, CPU/numThreads, createStream/decode/getResult/release. Ce n'est pas une preuve de compatibilité binaire Android ni une qualification.
+Laboratoire : 20 tests initiaux ; contre-audit : fenêtre non couverte acceptée, transcription devenue obsolète après corruption de la source. Correctifs puis 26 tests réussis. Tests synthétiques uniquement. Aucune donnée d'étudiant ou de professeur.
+Choix du nom MEDCOURS-ASR et branche isolée par défaut. Le dépôt est public ; seules les sources génériques sont admissibles. Politique CI racine lue, zéro workflow ajouté.
