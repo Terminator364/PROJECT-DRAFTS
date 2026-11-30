@@ -13,7 +13,7 @@ fun exportTests(fixture: File? = null) {
     fun test(name:String,body:()->Unit){body(); n++; println("PASS $name")}
     fun rejected(body:()->Unit){check(runCatching(body).isFailure)}
     val id=j.create(); val a=byteArrayOf(0,0,0,64); val b=byteArrayOf(0,-64,-1,127)
-    j.append(id,0,Chunk(0,a)); j.append(id,1,Chunk(2,b)); j.setState(id,"finished")
+    j.append(id,0,Chunk(0,a)); j.append(id,1,Chunk(2,b)); j.finish(id,4,2)
     val i=j.inspect(id); val output=ByteArrayOutputStream()
     try {
         test("exact PCM WAV") {AudioExport.wav(i,output); val v=output.toByteArray(); check(v.size==52 && v.copyOfRange(44,52).contentEquals(a+b)); val h=ByteBuffer.wrap(v).order(ByteOrder.LITTLE_ENDIAN); check(h.getInt(4)==44 && h.getInt(24)==16000 && h.getInt(40)==8); fixture?.writeBytes(v)}
