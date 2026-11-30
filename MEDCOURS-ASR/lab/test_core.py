@@ -82,4 +82,10 @@ class Test(unittest.TestCase):
   self.s.write(self.sid,0,0,self.pcm); self.s.write(self.sid,1,100,self.pcm)
   self.s.queue(self.sid,0,100,'m'); self.s.queue(self.sid,100,200,'m'); self.s.path(self.sid,0).unlink()
   self.assertEqual(self.s.claim()[1:3],(100,200))
+ def test32_header_tamper(self):
+  self.s.write(self.sid,0,0,self.pcm); p=self.s.path(self.sid,0); b=bytearray(p.read_bytes()); b[4]=1; p.write_bytes(b)
+  with self.assertRaises(ValueError): self.s.read_file(p)
+  self.s.recover(); self.assertEqual(self.count('gap'),1)
+ def test33_sample_overflow(self):
+  with self.assertRaises(ValueError): self.s.write(self.sid,0,2**63-1,self.pcm)
 if __name__=='__main__': unittest.main(verbosity=2)
