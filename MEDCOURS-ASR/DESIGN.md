@@ -21,3 +21,6 @@ Canary : https://huggingface.co/nvidia/canary-180m-flash
 Android microphone foreground service : https://developer.android.com/develop/background-work/services/fgs/service-types
 Android AudioRecord : https://developer.android.com/reference/android/media/AudioRecord
 Documentation Android à vérifier lors du port. Aucun code tiers importé à ce stade.
+
+## Réconciliation C1
+Le journal de fichiers Kotlin MC02 est l'autorité de la candidate Android et non encore SQLite. Le journal SQLite Python reste un laboratoire ; l'index SQLite Android est différé. Les checksums couvrent l'offset et le nombre de frames, pas seulement PCM. Gouverneur Kotlin : pause ASR à thermique >= MODERATE (2), télémétrie inconnue interdite, trois mesures saines pour réactivation hybride ; candidate Android différée utilise un contrôle par fenêtre, aucun hybride actif. La capture se sépare du disque via file 3 blocs ; pertes éventuelles signalées, détection horloge/overruns sur matériel reste à qualifier. Import modèle et export TXT écrits, non compilés. Voir AUDIT_20.md et VALIDATION.md pour état des preuves ; aucune APK ni mesure ASR réelle.
