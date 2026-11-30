@@ -13,10 +13,12 @@ import android.view.ViewGroup
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import medcours.core.AudioExport
 
 class MainActivity : Activity() {
     private lateinit var status:TextView; private lateinit var courses:Spinner; private lateinit var record:Button
     private lateinit var stop:Button; private lateinit var model:Button; private lateinit var transcribe:Button; private lateinit var export:Button
+    private lateinit var wav:Button; private lateinit var recovery:Button; private lateinit var pause:Button
     private val handler=Handler(Looper.getMainLooper()); private var ids=emptyList<String>(); private var exportId:String?=null
     private val refresh=object:Runnable { override fun run() { update(); handler.postDelayed(this,1000) } }
     override fun onCreate(savedInstanceState:Bundle?) {
@@ -32,6 +34,9 @@ class MainActivity : Activity() {
         model=button("Importer le dossier Canary INT8") { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),31) }
         transcribe=button("Transcrire le cours sélectionné") { selected()?.let { id -> val c=applicationContext; job("asr") { Transcriber.transcribe(c,id) } } }
         export=button("Exporter le texte horodaté") { selected()?.let { id -> exportId=id; startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/plain").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"medcours-${id.take(8)}.txt"),32) } }
+        wav=button("Exporter l'audio WAV vérifié") { requestExport(33,"audio/wav","wav") }
+        recovery=button("Récupérer les fragments audio (ZIP)") { requestExport(34,"application/zip","zip") }
+        pause=button("Mettre la transcription en pause") { RuntimeState.cancel.set(true); RuntimeState.message="Pause demandée après le segment courant" }
         layout.addView(TextView(this).apply { text="Prototype : vérifiez les termes médicaux et les passages incertains. Enregistrement avec autorisation de l’enseignant."; textSize=13f })
         setContentView(ScrollView(this).apply { addView(layout) }); update()
     }
@@ -51,6 +56,10 @@ class MainActivity : Activity() {
             }
         }
         transcribe.isEnabled=idle && ids.isNotEmpty(); export.isEnabled=idle && ids.isNotEmpty(); courses.isEnabled=idle
+        wav.isEnabled=idle && ids.isNotEmpty(); recovery.isEnabled=wav.isEnabled; pause.isEnabled=mode=="asr" && !RuntimeState.cancel.get()
+    }
+    private fun requestExport(code:Int,mime:String,ext:String) {
+        selected()?.let { id -> exportId=id; startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).setType(mime).addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"medcours-${id.take(8)}.$ext"),code) }
     }
     private fun permissionsAndStart() {
         val perms=mutableListOf(Manifest.permission.RECORD_AUDIO)
@@ -70,7 +79,7 @@ class MainActivity : Activity() {
     }
     private fun job(mode:String, action:()->Unit) {
         if(!RuntimeState.mode.compareAndSet("idle",mode)) return
-        RuntimeState.message="Préparation"
+        RuntimeState.cancel.set(false); RuntimeState.message="Préparation"
         Thread({ try { action() } catch(t:Throwable) { RuntimeState.message="Action interrompue : ${t.message ?: t.javaClass.simpleName}" } finally { RuntimeState.mode.set("idle") } },"medcours-$mode").start()
     }
     @Deprecated("Platform activity results for minimal candidate")
@@ -80,6 +89,12 @@ class MainActivity : Activity() {
         when(requestCode) {
             31 -> job("model") { Models.install(c,uri); RuntimeState.message="Modèle importé ; provenance et performance à vérifier" }
             32 -> exportId?.let { id -> job("export") { val out=c.contentResolver.openOutputStream(uri,"w") ?: error("Destination inaccessible"); out.use { Transcriber.export(c,id,it) } } }
+            33,34 -> exportId?.let { id -> job("export") {
+                val j=journal(c); val i=j.recover(id)
+                val out=c.contentResolver.openOutputStream(uri,"wt") ?: error("Destination inaccessible")
+                out.use { if(requestCode==33) AudioExport.wav(i,it) else AudioExport.recoveryZip(i,it) }
+                RuntimeState.message="Audio vérifié exporté ; conserver les originaux. État du cours : ${j.state(id)}"
+            } }
         }
     }
 }
