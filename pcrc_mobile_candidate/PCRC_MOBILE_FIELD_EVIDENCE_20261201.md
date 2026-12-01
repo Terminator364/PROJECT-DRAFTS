@@ -42,7 +42,7 @@ This file records a candidate result only; it is not a production qualification.
 - Installed HP release inspected read-only at pcrc/mobile.py.
 - The active contract is bearer-authenticated POST /v1/submit and
   POST /v1/status; it is not the executor /v1/mobile/* contract.
-- HP Tailscale origin: DNS 100.114.73.31, TCP/443 True.
+- HP Tailscale origin: DNS private Tailscale address (redacted), TCP/443 True.
 - GET /v1/mobile/poll returned HTTP 405 method_not_allowed; no credential or
   task effect was sent. This confirms reachability but also proves that the
   executor-side Core delta is not installed.
