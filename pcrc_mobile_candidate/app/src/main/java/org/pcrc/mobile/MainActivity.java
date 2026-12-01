@@ -23,6 +23,7 @@ public final class MainActivity extends Activity {
     private JobDatabase database;
     private TextView status;
     private EditText endpoint;
+    private EditText device;
     private EditText grant;
     private EditText secret;
     private EditText validity;
@@ -52,12 +53,15 @@ public final class MainActivity extends Activity {
 
         endpoint = field("PCRC HTTPS endpoint", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_URI);
+        device = field("Identifiant de l’appareil provisionné", InputType.TYPE_CLASS_TEXT);
+        device.setText(config.deviceId());
         grant = field("Grant ID", InputType.TYPE_CLASS_TEXT);
-        secret = field("Pairing secret (one-time)", InputType.TYPE_CLASS_TEXT
+        secret = field("Pairing secret / bearer (une fois)", InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         validity = field("Grant validity seconds (max 10000)", InputType.TYPE_CLASS_NUMBER);
         validity.setText("10000");
         root.addView(endpoint);
+        root.addView(device);
         root.addView(grant);
         root.addView(secret);
         root.addView(validity);
@@ -104,7 +108,7 @@ public final class MainActivity extends Activity {
         try {
             long seconds = Long.parseLong(validity.getText().toString().trim());
             config.pair(endpoint.getText().toString(), grant.getText().toString(),
-                    seconds, secret.getText().toString());
+                    seconds, secret.getText().toString(), device.getText().toString());
             Intent service = new Intent(this, PcrcAgentService.class);
             service.setAction(PcrcAgentService.ACTION_START);
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
@@ -133,7 +137,7 @@ public final class MainActivity extends Activity {
                 + "Workers: 2 | capacité: 100\n"
                 + "Mémoire: arrêt <100 MiB, attente <200 MiB, reprise 250 MiB\n"
                 + "Pont UI Android: " + (uiEnabled ? "activé" : "autorisation requise") + "\n"
-                + "Transport: HTTPS signé, sans root");
+                + "Transport: HTTPS signé / bearer compatibilité, sans root");
     }
 
     @Override protected void onResume() {
