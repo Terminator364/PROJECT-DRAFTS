@@ -4,11 +4,9 @@ import android.util.Base64;
 
 import org.json.JSONObject;
 
-import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
@@ -38,10 +36,19 @@ public final class PcrcTransport {
 
     public Result poll(String missionId) throws Exception {
         ensureAuthorized();
+        long now = System.currentTimeMillis();
+        long expires = config.grantExpiresAtMs();
+        String requestId = UUID.randomUUID().toString();
+        String nonce = UUID.randomUUID().toString();
+        String canonical = canonical(config.deviceId(), missionId, requestId, "poll",
+                "", "{}", now, expires, nonce);
         String query = "?device_id=" + enc(config.deviceId())
                 + "&mission_id=" + enc(missionId)
-                + "&grant_id=" + enc(config.grantId());
-        return request("GET", endpoint("/v1/mobile/poll" + query), null, null);
+                + "&grant_id=" + enc(config.grantId())
+                + "&request_id=" + enc(requestId);
+        String[] headers = signedHeaders(missionId, requestId, expires, now, nonce,
+                sign(canonical));
+        return request("GET", endpoint("/v1/mobile/poll" + query), null, headers);
     }
 
     public Result postEnvelope(String missionId, String requestId, String operation,
@@ -114,6 +121,19 @@ public final class PcrcTransport {
                 "X-PCRC-Mission", missionId,
                 "X-PCRC-Request", requestId,
                 "X-PCRC-Grant-Expires", Long.toString(expires)
+        };
+    }
+
+    private String[] signedHeaders(String missionId, String requestId, long expires,
+                                   long created, String nonce, String signature) {
+        return new String[] {
+                "X-PCRC-Device", config.deviceId(),
+                "X-PCRC-Mission", missionId,
+                "X-PCRC-Request", requestId,
+                "X-PCRC-Grant-Expires", Long.toString(expires),
+                "X-PCRC-Created", Long.toString(created),
+                "X-PCRC-Nonce", nonce,
+                "X-PCRC-Signature", signature
         };
     }
 
