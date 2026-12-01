@@ -1,0 +1,44 @@
+name: PCRC Mobile candidate — manual build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -type f | sort -V | tail -n 1)"
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Compile and run candidate unit tests
+        run: gradle --no-daemon --console=plain -p pcrc_mobile_candidate clean testDebugUnitTest assembleDebug
+      - name: Verify unsigned debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="pcrc_mobile_candidate/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$apk"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pcrc-mobile-candidate-debug
+          path: pcrc_mobile_candidate/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 2
