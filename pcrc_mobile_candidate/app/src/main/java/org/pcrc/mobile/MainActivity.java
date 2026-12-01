@@ -56,6 +56,10 @@ public final class MainActivity extends Activity {
                 | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         validity = field("Grant validity seconds (max 10000)", InputType.TYPE_CLASS_NUMBER);
         validity.setText("10000");
+        root.addView(endpoint);
+        root.addView(grant);
+        root.addView(secret);
+        root.addView(validity);
 
         Button pair = new Button(this);
         pair.setText("Associer et démarrer");
@@ -79,9 +83,6 @@ public final class MainActivity extends Activity {
         field.setHint(hint);
         field.setInputType(inputType);
         field.setSingleLine(true);
-        ((ViewGroup) findViewById(android.R.id.content)).addView(field,
-                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
         return field;
     }
 
