@@ -35,6 +35,14 @@ public final class PcrcWorkflow {
         if ("device.status".equals(operation)) return deviceStatus();
         if ("file.read".equals(operation)) return fileRead(payload);
         if ("file.write".equals(operation)) return fileWrite(payload);
+        if ("ui.observe".equals(operation)) return PcrcAccessibilityService.observe();
+        if ("ui.click_text".equals(operation)) return PcrcAccessibilityService.clickText(
+                payload.optString("target_package", ""),
+                payload.optString("target_text", ""));
+        if ("ui.write_text".equals(operation)) return PcrcAccessibilityService.writeText(
+                payload.optString("target_package", ""),
+                payload.optString("target_text", ""),
+                payload.optString("text", ""));
         throw new SecurityException("operation not allowlisted: " + operation);
     }
 
