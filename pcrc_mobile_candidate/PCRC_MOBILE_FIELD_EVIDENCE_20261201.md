@@ -35,3 +35,19 @@
 - Direct-network, revocation, Doze, reboot and result-delivery tests must pass before any production promotion.
 
 This file records a candidate result only; it is not a production qualification.
+
+
+## Transport reconciliation performed
+
+- Installed HP release inspected read-only at pcrc/mobile.py.
+- The active contract is bearer-authenticated POST /v1/submit and
+  POST /v1/status; it is not the executor /v1/mobile/* contract.
+- HP Tailscale origin: DNS 100.114.73.31, TCP/443 True.
+- GET /v1/mobile/poll returned HTTP 405 method_not_allowed; no credential or
+  task effect was sent. This confirms reachability but also proves that the
+  executor-side Core delta is not installed.
+- The public candidate now carries both transport contracts, and pairing can
+  bind the exact provisioned device id. The minimal Core delta is recorded in
+  PCRC_MOBILE_CORE_DELTA_CONTRACT.md.
+- No production Core file, bearer, grant, listener, or Android permission was
+  changed by this reconciliation.
