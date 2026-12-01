@@ -31,6 +31,8 @@ public final class PcrcAgentService extends Service {
     private static final String CHANNEL = "pcrc_mobile_agent";
     private static final int NOTIFICATION_ID = 41;
     private static final String DEFAULT_MISSION = "PCRC-MOBILE-AUTO";
+    private static final long RETRY_MIN_MS = 5000L;
+    private static final long RETRY_MAX_MS = 120000L;
 
     private PcrcConfig config;
     private JobDatabase database;
@@ -40,6 +42,9 @@ public final class PcrcAgentService extends Service {
     private ScheduledExecutorService scheduler;
     private ConnectivityManager connectivity;
     private ConnectivityManager.NetworkCallback networkCallback;
+    private volatile boolean memoryPaused;
+    private volatile int transientFailures;
+    private volatile long retryAfterMs;
 
     @Override public void onCreate() {
         super.onCreate();
@@ -77,22 +82,69 @@ public final class PcrcAgentService extends Service {
     private void syncOnce() {
         try {
             if (!config.isPaired()) return;
+            long now = System.currentTimeMillis();
+            if (now < retryAfterMs) return;
+
             ActivityManager manager = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
             ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
-            if (manager != null) manager.getMemoryInfo(info);
-            if (info.availMem < ResourcePolicy.RESUME_BYTES) {
-                updateNotification("PCRC Mobile: attente mémoire");
+            if (manager != null) {
+                manager.getMemoryInfo(info);
+                ResourcePolicy.Decision decision = ResourcePolicy.decide(info.availMem);
+                if (decision == ResourcePolicy.Decision.STOP) {
+                    memoryPaused = true;
+                    updateNotification("PCRC Mobile: arrêt sécurité mémoire");
+                    stopSelf();
+                    return;
+                }
+                if (memoryPaused && !ResourcePolicy.mayResume(info.availMem)) {
+                    updateNotification("PCRC Mobile: attente mémoire (reprise à 250 Mio)");
+                    return;
+                }
+                if (decision == ResourcePolicy.Decision.WAIT
+                        || (memoryPaused && ResourcePolicy.mayResume(info.availMem))) {
+                    if (!ResourcePolicy.mayResume(info.availMem)) {
+                        memoryPaused = true;
+                        updateNotification("PCRC Mobile: attente mémoire (<200 Mio)");
+                        return;
+                    }
+                    memoryPaused = false;
+                }
+            }
+
+            PcrcTransport.Result response = transport.poll(DEFAULT_MISSION);
+            if (!response.ok()) {
+                if (response.code == 401 || response.code == 403) {
+                    updateNotification("PCRC Mobile: autorisation expirée/révoquée");
+                } else if (response.retryable()) {
+                    scheduleRetry();
+                } else {
+                    updateNotification("PCRC Mobile: serveur HTTP " + response.code);
+                }
                 return;
             }
-            PcrcTransport.Result response = transport.poll(DEFAULT_MISSION);
-            if (!response.ok() || response.body.length() == 0) return;
+            markSuccess();
+            if (response.body.length() == 0) return;
             enqueueJobs(response.body);
             updateNotification("PCRC Mobile: " + database.pendingCount() + " demande(s)");
         } catch (SecurityException denied) {
             updateNotification("PCRC Mobile: autorisation expirée/révoquée");
         } catch (Exception transientFailure) {
+            scheduleRetry();
             updateNotification("PCRC Mobile: reprise réseau en attente");
         }
+    }
+
+    private void scheduleRetry() {
+        int exponent = Math.min(transientFailures, 5);
+        long delay = RETRY_MIN_MS << exponent;
+        if (delay > RETRY_MAX_MS) delay = RETRY_MAX_MS;
+        transientFailures = Math.min(transientFailures + 1, 6);
+        retryAfterMs = System.currentTimeMillis() + delay;
+    }
+
+    private void markSuccess() {
+        transientFailures = 0;
+        retryAfterMs = 0L;
     }
 
     private void enqueueJobs(String body) throws Exception {
