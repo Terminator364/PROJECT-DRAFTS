@@ -21,8 +21,9 @@
 - App process: observed with `pidof org.pcrc.mobile`
 - Manifest: `.PcrcAccessibilityService` registered with `BIND_ACCESSIBILITY_SERVICE`
 - App-private database: `databases/pcrc_core.db` created
-- Notification permission: still pending owner confirmation
-- Accessibility service: installed but not enabled; Android owner gate remains
+- Notification AppOp: `POST_NOTIFICATION: ignore` (owner confirmation still required)
+- Accessibility state: `accessibility_enabled=0`, enabled service list `null`
+- Lock/input state: `mInputRestricted=true`; no unlock or permission bypass was attempted
 - No root, cleartext transport or arbitrary shell capability was added
 
 ## Remaining promotion gates
