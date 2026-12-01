@@ -66,6 +66,18 @@ public final class JobExecutor implements AutoCloseable {
         }
     }
 
+    public boolean restore(JobDatabase.JobRecord record, Runnable operation) {
+        if (record == null || operation == null || closed.get()) return false;
+        synchronized (this) {
+            if (admitted.get() >= MAX_QUEUED || jobs.containsKey(record.jobId)) return false;
+            Job job = new Job(record.jobId, record.resourceKey, record.expiresAt, operation);
+            if (!queue.offer(job)) return false;
+            jobs.put(job.jobId, job);
+            admitted.incrementAndGet();
+            return true;
+        }
+    }
+
     private void workerLoop() {
         while (!closed.get()) {
             Job job;
