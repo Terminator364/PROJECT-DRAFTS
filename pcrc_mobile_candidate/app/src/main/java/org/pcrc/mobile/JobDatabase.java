@@ -6,6 +6,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public final class JobDatabase extends SQLiteOpenHelper {
     private static final String NAME = "pcrc_core.db";
     private static final int VERSION = 2;
@@ -83,6 +86,28 @@ public final class JobDatabase extends SQLiteOpenHelper {
                 null, null, "updated_at ASC", "1");
         try {
             return cursor.moveToFirst() ? read(cursor) : null;
+        } finally {
+            cursor.close();
+        }
+    }
+
+    public synchronized List<JobRecord> queuedJobs() {
+        List<JobRecord> records = new ArrayList<>();
+        Cursor cursor = getReadableDatabase().query("jobs", null, "state='QUEUED'",
+                null, null, null, "updated_at ASC");
+        try {
+            while (cursor.moveToNext()) records.add(read(cursor));
+        } finally {
+            cursor.close();
+        }
+        return records;
+    }
+
+    public synchronized String stateOf(String jobId) {
+        Cursor cursor = getReadableDatabase().query("jobs", new String[]{"state"},
+                "job_id=?", new String[]{jobId}, null, null, null, "1");
+        try {
+            return cursor.moveToFirst() ? cursor.getString(0) : null;
         } finally {
             cursor.close();
         }
