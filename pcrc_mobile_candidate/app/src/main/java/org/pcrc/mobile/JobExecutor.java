@@ -102,12 +102,20 @@ public final class JobExecutor implements AutoCloseable {
             }
             try {
                 job.operation.run();
-                if (database != null) database.markState(job.jobId, "VERIFYING");
-                if (database != null) database.markResult(job.jobId, "DONE", "{}", null);
+                if (database != null) {
+                    String state = database.stateOf(job.jobId);
+                    if (state == null || "RUNNING".equals(state) || "CLAIMED".equals(state)) {
+                        database.markResult(job.jobId, "DONE", "{}", null);
+                    }
+                }
                 finish(job, "DONE");
             } catch (Throwable failure) {
-                if (database != null) database.markResult(job.jobId, "FAILED",
-                        "{}", failure.toString());
+                if (database != null) {
+                    String state = database.stateOf(job.jobId);
+                    if (!"VERIFYING".equals(state) && !"DONE".equals(state)) {
+                        database.markResult(job.jobId, "FAILED", "{}", failure.toString());
+                    }
+                }
                 finish(job, "FAILED");
             } finally {
                 activeResources.remove(job.resourceKey);
