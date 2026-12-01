@@ -112,10 +112,10 @@ public final class PcrcAgentService extends Service {
             long expires = job.optLong("expires_at_ms", config.grantExpiresAtMs());
             String envelope = job.toString();
             if (jobId.isEmpty() || operation.isEmpty()) continue;
-            executor.admitPersistent(jobId, missionId, envelope, resource, expires,
+            String effectKey = job.optString("effect_key", missionId + ":" + jobId);
+            executor.admitPersistent(jobId, missionId, envelope, resource, expires, effectKey,
                     () -> executeRecord(new JobDatabase.JobRecord(
-                            jobId, missionId, envelope, "QUEUED", job.optString(
-                                    "effect_key", missionId + ":" + jobId), resource, expires, 0)));
+                            jobId, missionId, envelope, "QUEUED", effectKey, resource, expires, 0)));
         }
     }
 
