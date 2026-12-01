@@ -2,43 +2,148 @@ package org.pcrc.mobile;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * Two independent workers with a durable admission queue and resource-scoped
+ * exclusion. Jobs using different resource keys may run at the same time.
+ */
 public final class JobExecutor implements AutoCloseable {
     public static final int MAX_QUEUED = 100;
-    private final ExecutorService workers = Executors.newFixedThreadPool(2);
-    private final AtomicInteger queued = new AtomicInteger();
+    private final ExecutorService workers;
+    private final BlockingQueue<Job> queue = new ArrayBlockingQueue<>(MAX_QUEUED);
+    private final AtomicInteger admitted = new AtomicInteger();
+    private final AtomicBoolean closed = new AtomicBoolean(false);
     private final Set<String> activeResources = ConcurrentHashMap.newKeySet();
-    private final Map<String, Future<?>> jobs = new ConcurrentHashMap<>();
+    private final Map<String, Job> jobs = new ConcurrentHashMap<>();
+    private final JobDatabase database;
 
-    public boolean admit(String jobId, String resourceKey, Runnable operation) {
-        if (jobId == null || resourceKey == null || operation == null) return false;
-        if (queued.get() >= MAX_QUEUED) return false;
-        if (!activeResources.add(resourceKey)) return false;
-        queued.incrementAndGet();
-        Future<?> f = workers.submit(() -> {
-            try {
-                operation.run();
-            } finally {
-                activeResources.remove(resourceKey);
-                queued.decrementAndGet();
-                jobs.remove(jobId);
-            }
-        });
-        jobs.put(jobId, f);
-        return true;
+    public JobExecutor() {
+        this(null);
     }
 
-    public int queuedCount() { return queued.get(); }
+    public JobExecutor(JobDatabase database) {
+        this.database = database;
+        ThreadFactory factory = runnable -> {
+            Thread t = new Thread(runnable, "pcrc-worker");
+            t.setDaemon(true);
+            return t;
+        };
+        workers = Executors.newFixedThreadPool(2, factory);
+        workers.submit(this::workerLoop);
+        workers.submit(this::workerLoop);
+    }
+
+    public boolean admit(String jobId, String resourceKey, Runnable operation) {
+        return admitPersistent(jobId, "", "{}", resourceKey, 0L, operation);
+    }
+
+    public boolean admitPersistent(String jobId, String missionId, String envelopeJson,
+                                   String resourceKey, long expiresAt, Runnable operation) {
+        if (closed.get() || jobId == null || resourceKey == null || operation == null) {
+            return false;
+        }
+        synchronized (this) {
+            if (admitted.get() >= MAX_QUEUED || jobs.containsKey(jobId)) return false;
+            String effectKey = missionId + ":" + jobId;
+            if (database != null && !database.upsert(jobId, missionId, envelopeJson,
+                    "QUEUED", effectKey, resourceKey, expiresAt)) {
+                return false;
+            }
+            Job job = new Job(jobId, resourceKey, expiresAt, operation);
+            if (!queue.offer(job)) return false;
+            jobs.put(jobId, job);
+            admitted.incrementAndGet();
+            return true;
+        }
+    }
+
+    private void workerLoop() {
+        while (!closed.get()) {
+            Job job;
+            try {
+                job = queue.poll(500, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                if (closed.get()) return;
+                continue;
+            }
+            if (job == null) continue;
+            if (job.expiresAt > 0 && job.expiresAt <= System.currentTimeMillis()) {
+                finish(job, "FAILED");
+                if (database != null) database.markResult(job.jobId, "FAILED",
+                        "{}", "authorization expired");
+                continue;
+            }
+            if (!activeResources.add(job.resourceKey)) {
+                // Keep the job admitted and durable while a conflicting resource is busy.
+                if (!queue.offer(job)) {
+                    Thread.yield();
+                }
+                try { Thread.sleep(25L); } catch (InterruptedException ignored) {
+                    if (closed.get()) return;
+                }
+                continue;
+            }
+            if (database != null) {
+                if (!database.claim(job.jobId)) {
+                    activeResources.remove(job.resourceKey);
+                    finish(job, "DONE");
+                    continue;
+                }
+                database.markState(job.jobId, "RUNNING");
+            }
+            try {
+                job.operation.run();
+                if (database != null) database.markState(job.jobId, "VERIFYING");
+                if (database != null) database.markResult(job.jobId, "DONE", "{}", null);
+                finish(job, "DONE");
+            } catch (Throwable failure) {
+                if (database != null) database.markResult(job.jobId, "FAILED",
+                        "{}", failure.toString());
+                finish(job, "FAILED");
+            } finally {
+                activeResources.remove(job.resourceKey);
+            }
+        }
+    }
+
+    private void finish(Job job, String ignoredState) {
+        jobs.remove(job.jobId);
+        admitted.decrementAndGet();
+    }
+
+    public int queuedCount() { return admitted.get(); }
     public int workerCount() { return 2; }
+    public int activeResourceCount() { return activeResources.size(); }
 
     @Override public void close() {
+        if (!closed.compareAndSet(false, true)) return;
         workers.shutdownNow();
+        queue.clear();
         activeResources.clear();
         jobs.clear();
+        admitted.set(0);
+    }
+
+    private static final class Job {
+        final String jobId;
+        final String resourceKey;
+        final long expiresAt;
+        final Runnable operation;
+
+        Job(String jobId, String resourceKey, long expiresAt, Runnable operation) {
+            this.jobId = jobId;
+            this.resourceKey = resourceKey;
+            this.expiresAt = expiresAt;
+            this.operation = operation;
+        }
     }
 }
