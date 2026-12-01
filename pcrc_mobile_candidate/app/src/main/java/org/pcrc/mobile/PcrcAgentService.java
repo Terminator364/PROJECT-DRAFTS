@@ -117,6 +117,8 @@ public final class PcrcAgentService extends Service {
                     updateNotification("PCRC Mobile: autorisation expirée/révoquée");
                 } else if (response.retryable()) {
                     scheduleRetry();
+                } else if (response.code == 404 || response.code == 405) {
+                    updateNotification("PCRC Mobile: route exécuteur Core non publiée");
                 } else {
                     updateNotification("PCRC Mobile: serveur HTTP " + response.code);
                 }
