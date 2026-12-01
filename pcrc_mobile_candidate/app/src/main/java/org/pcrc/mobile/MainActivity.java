@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -66,6 +67,11 @@ public final class MainActivity extends Activity {
         pair.setOnClickListener(v -> pairAndStart());
         root.addView(pair);
 
+        Button accessibility = new Button(this);
+        accessibility.setText("Activer le pont UI Android");
+        accessibility.setOnClickListener(v -> openAccessibilitySettings());
+        root.addView(accessibility);
+
         Button revoke = new Button(this);
         revoke.setText("Révoquer immédiatement");
         revoke.setOnClickListener(v -> {
@@ -86,6 +92,14 @@ public final class MainActivity extends Activity {
         return field;
     }
 
+    private void openAccessibilitySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        } catch (Exception failure) {
+            status.setText("Réglages Accessibilité indisponibles: " + failure.getMessage());
+        }
+    }
+
     private void pairAndStart() {
         try {
             long seconds = Long.parseLong(validity.getText().toString().trim());
@@ -104,6 +118,12 @@ public final class MainActivity extends Activity {
     private void refresh() {
         String expiry = config.grantExpiresAtMs() == 0 ? "non défini"
                 : DateFormat.getDateTimeInstance().format(new Date(config.grantExpiresAtMs()));
+        boolean uiEnabled = false;
+        try {
+            uiEnabled = PcrcAccessibilityService.status().optBoolean("enabled", false);
+        } catch (Exception ignored) {
+            // Status remains conservative when Android does not expose the service.
+        }
         status.setText("PCRC Mobile agent\n\n"
                 + "Device: " + config.deviceId() + "\n"
                 + "Pairé: " + config.isPaired() + "\n"
@@ -112,6 +132,7 @@ public final class MainActivity extends Activity {
                 + "Demandes persistantes: " + database.pendingCount() + "\n"
                 + "Workers: 2 | capacité: 100\n"
                 + "Mémoire: arrêt <100 MiB, attente <200 MiB, reprise 250 MiB\n"
+                + "Pont UI Android: " + (uiEnabled ? "activé" : "autorisation requise") + "\n"
                 + "Transport: HTTPS signé, sans root");
     }
 
