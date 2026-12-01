@@ -1,0 +1,9 @@
+.gradle/
+**/build/
+local.properties
+app/libs/*.aar
+*.jks
+*.keystore
+
+medcours-local-backups/
+__pycache__/
