@@ -38,7 +38,7 @@ public final class PcrcWorkflow {
         throw new SecurityException("operation not allowlisted: " + operation);
     }
 
-    private JSONObject deviceStatus() {
+    private JSONObject deviceStatus() throws Exception {
         ActivityManager manager = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         if (manager != null) manager.getMemoryInfo(memory);
