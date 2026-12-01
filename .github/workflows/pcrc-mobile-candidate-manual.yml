@@ -5,6 +5,12 @@ on:
   push:
     branches:
       - pcrc-mobile-autonomous-20261201
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'pcrc_mobile_candidate/**'
+      - '.github/workflows/pcrc-mobile-candidate-manual.yml'
 
 permissions:
   contents: read
