@@ -20,8 +20,11 @@ import javax.net.ssl.HttpsURLConnection;
 
 /**
  * HTTPS-only transport for signed, idempotent PCRC envelopes.
- * The configured endpoint is supplied during one-time pairing; no endpoint or
- * credential is embedded in the APK.
+ *
+ * The executor protocol uses /v1/mobile/* with HMAC-signed envelopes. The
+ * compatibility methods use the installed Core's existing POST /v1/submit and
+ * POST /v1/status bearer contract, so the same APK can control a current PCRC
+ * Core while the executor-side route is promoted separately.
  */
 public final class PcrcTransport {
     private static final int CONNECT_TIMEOUT_MS = 8000;
@@ -34,6 +37,7 @@ public final class PcrcTransport {
         this.config = config;
     }
 
+    /** Poll the executor queue. The Core must explicitly publish this route. */
     public Result poll(String missionId) throws Exception {
         ensureAuthorized();
         long now = System.currentTimeMillis();
@@ -99,6 +103,46 @@ public final class PcrcTransport {
                 missionId, requestId, expires));
     }
 
+    /**
+     * Compatibility path for the installed PCRC MobileBridge. It does not
+     * execute on Android; it submits an allowlisted request to the HP Core.
+     */
+    public Result submitToCurrentCore(String operation, JSONObject arguments,
+                                      String missionId, String idempotencyKey) throws Exception {
+        ensureAuthorized();
+        if (operation == null || operation.trim().isEmpty()
+                || arguments == null || missionId == null || idempotencyKey == null
+                || idempotencyKey.trim().isEmpty()) {
+            throw new IllegalArgumentException("current Core request fields required");
+        }
+        long issued = System.currentTimeMillis() / 1000L;
+        long grantExpiry = config.grantExpiresAtMs() / 1000L;
+        long expires = Math.min(grantExpiry, issued + 9000L);
+        if (expires <= issued) throw new SecurityException("grant expired");
+        JSONObject body = new JSONObject();
+        body.put("schema_version", 1);
+        body.put("device_id", config.deviceId());
+        body.put("idempotency_key", idempotencyKey);
+        body.put("operation", operation);
+        body.put("arguments", arguments);
+        body.put("issued_at", issued);
+        body.put("expires_at", expires);
+        return request("POST", endpoint("/v1/submit"), body.toString(),
+                currentCoreHeaders(missionId, idempotencyKey));
+    }
+
+    /** Read a durable receipt from the installed Core without executing it. */
+    public Result statusFromCurrentCore(String jobId, String missionId) throws Exception {
+        ensureAuthorized();
+        if (jobId == null || jobId.trim().isEmpty()) {
+            throw new IllegalArgumentException("job_id required");
+        }
+        JSONObject body = new JSONObject();
+        body.put("job_id", jobId);
+        return request("POST", endpoint("/v1/status"), body.toString(),
+                currentCoreHeaders(missionId, jobId));
+    }
+
     private void ensureAuthorized() throws GeneralSecurityException {
         if (!config.grantValid(System.currentTimeMillis())) {
             throw new SecurityException("PCRC grant expired or revoked");
@@ -135,6 +179,25 @@ public final class PcrcTransport {
                 "X-PCRC-Nonce", nonce,
                 "X-PCRC-Signature", signature
         };
+    }
+
+    private String[] currentCoreHeaders(String missionId, String requestId) {
+        return new String[] {
+                "Authorization", "Bearer " + safeSecret(),
+                "X-PCRC-Client", "1",
+                "X-PCRC-Device-ID", config.deviceId(),
+                "X-PCRC-Device-Type", "mobile",
+                "X-PCRC-Mission", missionId,
+                "X-PCRC-Request", requestId
+        };
+    }
+
+    private String safeSecret() {
+        try {
+            return config.readSecretText();
+        } catch (GeneralSecurityException failure) {
+            throw new SecurityException("pairing secret unavailable", failure);
+        }
     }
 
     private Result request(String method, String urlText, String body, String[] headers)
