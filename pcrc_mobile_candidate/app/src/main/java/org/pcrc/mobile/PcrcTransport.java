@@ -164,7 +164,8 @@ public final class PcrcTransport {
                 "X-PCRC-Device", config.deviceId(),
                 "X-PCRC-Mission", missionId,
                 "X-PCRC-Request", requestId,
-                "X-PCRC-Grant-Expires", Long.toString(expires)
+                "X-PCRC-Grant-Expires", Long.toString(expires),
+                "Authorization", "Bearer " + safeSecret()
         };
     }
 
@@ -175,6 +176,7 @@ public final class PcrcTransport {
                 "X-PCRC-Mission", missionId,
                 "X-PCRC-Request", requestId,
                 "X-PCRC-Grant-Expires", Long.toString(expires),
+                "Authorization", "Bearer " + safeSecret(),
                 "X-PCRC-Created", Long.toString(created),
                 "X-PCRC-Nonce", nonce,
                 "X-PCRC-Signature", signature
