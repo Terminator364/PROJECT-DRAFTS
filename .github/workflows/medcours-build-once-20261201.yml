@@ -45,7 +45,7 @@ jobs:
           curl --fail --location --retry 2 --max-time 120 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar -o app/libs/sherpa-onnx.aar
           echo '4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50  app/libs/sherpa-onnx.aar' | sha256sum -c -
           python3 build_candidate.py
-      - name: Compile ARM64 APK
+      - name: Compile ARM64 APK (Android public API fix)
         run: |
           set -euo pipefail
           gradle :app:assembleDebug --no-daemon --max-workers=2 --stacktrace
