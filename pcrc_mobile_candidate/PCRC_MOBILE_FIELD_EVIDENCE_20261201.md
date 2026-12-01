@@ -5,16 +5,19 @@
 - Repository: `Terminator364/PROJECT-DRAFTS`
 - Branch: `pcrc-mobile-autonomous-20261201`
 - Pull request: #49 (draft)
-- Public Actions run: `46700263992`
+- Public Actions run: `46703992974` (run #9)
+- Commit: `c5bfa5f68ea859363e0a0c9fc194f3c3f3f7c45d`
 - Result: compilation, unit tests, APK verification and artifact upload passed
-- Artifact digest: `sha256:c3ce031e413b6d08507e286a4675713669558e29da737e1d8ccf8502a64ec75d`
+- Artifact: `pcrc-mobile-candidate-debug`
+- Artifact digest: `sha256:4ced64437b1f226b0ec8c8a18f177bf09b665ee6b416ba183b0aabd97b92521b`
+- Delta in run #9: explicit memory gates (stop <100 MiB, wait <200 MiB, resume at 250 MiB) and bounded reconnect backoff (5 s to 120 s).
 
 ## Device test through PCRC
 
 - ADB state: authorized `device`
 - Model: Samsung SM-G990E
 - Package: `org.pcrc.mobile`
-- APK install: `Success`
+- APK install: `Success` for the preceding candidate build; run #9 artifact is ready for controlled replacement.
 - App process: observed with `pidof org.pcrc.mobile`
 - App-private database: `databases/pcrc_core.db` created
 - Android manifest permissions: INTERNET, network state, foreground data-sync service and boot receiver granted
