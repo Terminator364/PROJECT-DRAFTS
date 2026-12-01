@@ -5,28 +5,30 @@
 - Repository: `Terminator364/PROJECT-DRAFTS`
 - Branch: `pcrc-mobile-autonomous-20261201`
 - Pull request: #49 (draft)
-- Public Actions run: `46703992974` (run #9)
-- Commit: `c5bfa5f68ea859363e0a0c9fc194f3c3f3f7c45d`
+- Public Actions run: `46705903906` (run #12)
+- Commit: `c2a1eac4e2e496f6a3dc055355e6d8cafeb65ec9`
 - Result: compilation, unit tests, APK verification and artifact upload passed
 - Artifact: `pcrc-mobile-candidate-debug`
-- Artifact digest: `sha256:4ced64437b1f226b0ec8c8a18f177bf09b665ee6b416ba183b0aabd97b92521b`
-- Delta in run #9: explicit memory gates (stop <100 MiB, wait <200 MiB, resume at 250 MiB) and bounded reconnect backoff (5 s to 120 s).
+- Artifact digest: `sha256:3647e4cc750edb458c8fd35fd3fdc3850bad1e5bf1aa49486bd4389b69e1f8af`
+- Included delta: owner-gated Android Accessibility bridge for observation, target-package checked click and verified text entry; memory gates remain stop <100 MiB, wait <200 MiB, resume at 250 MiB, with bounded reconnect backoff.
 
 ## Device test through PCRC
 
 - ADB state: authorized `device`
 - Model: Samsung SM-G990E
 - Package: `org.pcrc.mobile`
-- APK install: `Success` for the preceding candidate build; run #9 artifact is ready for controlled replacement.
+- Run #12 APK replacement: `Success`
 - App process: observed with `pidof org.pcrc.mobile`
+- Manifest: `.PcrcAccessibilityService` registered with `BIND_ACCESSIBILITY_SERVICE`
 - App-private database: `databases/pcrc_core.db` created
-- Android manifest permissions: INTERNET, network state, foreground data-sync service and boot receiver granted
 - Notification permission: still pending owner confirmation
+- Accessibility service: installed but not enabled; Android owner gate remains
 - No root, cleartext transport or arbitrary shell capability was added
 
 ## Remaining promotion gates
 
-- The owner must unlock the phone and allow the notification permission.
+- The owner must unlock the phone and allow notification permission.
+- The owner must enable the PCRC Accessibility service in Android Settings if UI control is wanted.
 - A real HTTPS PCRC endpoint, grant ID and one-time pairing secret must be entered.
 - The current PCRC Core listener is bound to `127.0.0.1:8787`; it was not exposed unsafely.
 - Direct-network, revocation, Doze, reboot and result-delivery tests must pass before any production promotion.
