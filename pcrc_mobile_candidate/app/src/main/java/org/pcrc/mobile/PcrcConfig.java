@@ -11,12 +11,12 @@ import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.SecureRandom;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Durable pairing and authorization state. Secrets are encrypted with an
@@ -32,6 +32,8 @@ public final class PcrcConfig {
     private static final String K_DEVICE = "device_id";
     private static final String K_SECRET_IV = "secret_iv";
     private static final String K_SECRET_CT = "secret_ct";
+    private static final Pattern DEVICE_ID = Pattern.compile(
+            "[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
 
     private final SharedPreferences prefs;
 
@@ -43,7 +45,7 @@ public final class PcrcConfig {
     public String grantId() { return prefs.getString(K_GRANT, ""); }
     public String deviceId() {
         String id = prefs.getString(K_DEVICE, null);
-        if (id == null || id.length() < 16) {
+        if (id == null || !DEVICE_ID.matcher(id).matches()) {
             id = "android-" + UUID.randomUUID();
             prefs.edit().putString(K_DEVICE, id).commit();
         }
@@ -64,9 +66,20 @@ public final class PcrcConfig {
         return grantValid(System.currentTimeMillis()) && prefs.contains(K_SECRET_CT);
     }
 
+    /** Backward-compatible pairing API; keeps the already assigned device id. */
     public synchronized void pair(String endpoint, String grantId, long validitySeconds, String secret)
             throws GeneralSecurityException {
-        if (endpoint == null || !endpoint.startsWith("https://")) {
+        pair(endpoint, grantId, validitySeconds, secret, deviceId());
+    }
+
+    /**
+     * Pair with an explicitly provisioned device id. The server may require
+     * this id to match its per-device bearer/authorization descriptor.
+     */
+    public synchronized void pair(String endpoint, String grantId, long validitySeconds,
+                                  String secret, String requestedDeviceId)
+            throws GeneralSecurityException {
+        if (endpoint == null || !endpoint.trim().startsWith("https://")) {
             throw new IllegalArgumentException("PCRC endpoint must use HTTPS");
         }
         if (grantId == null || grantId.trim().isEmpty()) {
@@ -74,6 +87,10 @@ public final class PcrcConfig {
         }
         if (secret == null || secret.length() < 16) {
             throw new IllegalArgumentException("pairing secret too short");
+        }
+        String normalizedDevice = requestedDeviceId == null ? "" : requestedDeviceId.trim();
+        if (!DEVICE_ID.matcher(normalizedDevice).matches()) {
+            throw new IllegalArgumentException("invalid device id");
         }
         long bounded = Math.max(1L, Math.min(10000L, validitySeconds));
         byte[] plain = secret.getBytes(StandardCharsets.UTF_8);
@@ -85,6 +102,7 @@ public final class PcrcConfig {
         prefs.edit()
                 .putString(K_ENDPOINT, endpoint.trim())
                 .putString(K_GRANT, grantId.trim())
+                .putString(K_DEVICE, normalizedDevice)
                 .putLong(K_EXPIRES, System.currentTimeMillis() + bounded * 1000L)
                 .putBoolean(K_REVOKED, false)
                 .putString(K_SECRET_IV, Base64.encodeToString(iv, Base64.NO_WRAP))
@@ -102,6 +120,10 @@ public final class PcrcConfig {
         cipher.init(Cipher.DECRYPT_MODE, getKey(), new GCMParameterSpec(
                 128, Base64.decode(ivText, Base64.NO_WRAP)));
         return cipher.doFinal(Base64.decode(ctText, Base64.NO_WRAP));
+    }
+
+    public synchronized String readSecretText() throws GeneralSecurityException {
+        return new String(readSecret(), StandardCharsets.UTF_8);
     }
 
     public synchronized void revoke() {
