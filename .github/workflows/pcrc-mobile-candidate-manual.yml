@@ -2,6 +2,9 @@ name: PCRC Mobile candidate — manual build
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - pcrc-mobile-autonomous-20261201
 
 permissions:
   contents: read
