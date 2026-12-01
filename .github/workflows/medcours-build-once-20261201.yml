@@ -1,0 +1,58 @@
+name: MedCours APK - compilation ponctuelle
+on:
+  push:
+    branches: [medcours-asr-20261130]
+    paths: [.github/workflows/medcours-build-once-20261201.yml]
+permissions:
+  contents: read
+concurrency:
+  group: medcours-build-once-20261201
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: MEDCOURS-ASR/android
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: MEDCOURS-ASR
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+          cache-disabled: true
+      - name: SDK and verified native dependency
+        run: |
+          set -euo pipefail
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p app/libs
+          curl --fail --location --retry 2 --max-time 120 https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar -o app/libs/sherpa-onnx.aar
+          echo '4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50  app/libs/sherpa-onnx.aar' | sha256sum -c -
+          python3 build_candidate.py
+      - name: Compile ARM64 APK
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug --no-daemon --max-workers=2 --stacktrace
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$apk" | tee /tmp/medcours-permissions.txt
+          if grep -F 'android.permission.INTERNET' /tmp/medcours-permissions.txt; then exit 1; fi
+          mkdir -p /tmp/medcours-delivery
+          cp "$apk" /tmp/medcours-delivery/MedCours-0.1.1-alpha-arm64.apk
+          cd /tmp/medcours-delivery
+          sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medcours-apk-0.1.1-alpha
+          path: /tmp/medcours-delivery/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
