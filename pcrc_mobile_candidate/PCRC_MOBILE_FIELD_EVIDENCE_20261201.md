@@ -61,3 +61,14 @@ This file records a candidate result only; it is not a production qualification.
   historical bearer gate is active.
 - No valid bearer, grant, mission, task, write, or result was sent during these
   checks.
+
+
+## Production promotion check
+
+- PCRC read-only update check reports active Core component hashes and only the
+  pinned staged release pcrc-r6-m00-20261107-01.
+- The authorized update engine accepts that pinned signed release only; it does
+  not accept this public candidate or an arbitrary URL/archive.
+- Therefore no production Core promotion was attempted. The candidate remains
+  reversible and isolated until a signed Core release containing the executor
+  delta is prepared through the existing release process.
