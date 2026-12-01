@@ -48,12 +48,19 @@ public final class JobExecutor implements AutoCloseable {
 
     public boolean admitPersistent(String jobId, String missionId, String envelopeJson,
                                    String resourceKey, long expiresAt, Runnable operation) {
-        if (closed.get() || jobId == null || resourceKey == null || operation == null) {
+        return admitPersistent(jobId, missionId, envelopeJson, resourceKey, expiresAt,
+                missionId + ":" + jobId, operation);
+    }
+
+    public boolean admitPersistent(String jobId, String missionId, String envelopeJson,
+                                   String resourceKey, long expiresAt, String effectKey,
+                                   Runnable operation) {
+        if (closed.get() || jobId == null || resourceKey == null
+                || effectKey == null || effectKey.isEmpty() || operation == null) {
             return false;
         }
         synchronized (this) {
             if (admitted.get() >= MAX_QUEUED || jobs.containsKey(jobId)) return false;
-            String effectKey = missionId + ":" + jobId;
             if (database != null && !database.upsert(jobId, missionId, envelopeJson,
                     "QUEUED", effectKey, resourceKey, expiresAt)) {
                 return false;
