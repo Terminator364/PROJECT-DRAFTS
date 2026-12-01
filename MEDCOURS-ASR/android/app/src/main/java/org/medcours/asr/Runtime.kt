@@ -15,7 +15,8 @@ object RuntimeState {
     @Volatile var durationSec = 0L
 }
 fun syncDirectory(dir: File) {
-    val fd = Os.open(dir.absolutePath, OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+    require(dir.isDirectory)
+    val fd = Os.open(dir.absolutePath, OsConstants.O_RDONLY, 0)
     try { Os.fsync(fd) } finally { Os.close(fd) }
 }
 fun journal(context: Context) = Journal(File(context.filesDir,"courses"),::syncDirectory)
