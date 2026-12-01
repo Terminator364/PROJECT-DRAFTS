@@ -1,0 +1,44 @@
+name: Graphify offline wheelhouse - one-time public build
+on:
+  push:
+    branches: [graphify-wheelhouse-once-20261201]
+    paths: [.github/workflows/graphify-wheelhouse-once-20261201.yml]
+permissions:
+  contents: read
+concurrency:
+  group: graphify-wheelhouse-once-20261201
+  cancel-in-progress: true
+jobs:
+  wheelhouse:
+    if: github.event.head_commit.message == 'Build Graphify offline bundle once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.13'
+      - name: Download public wheels and verify official package
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip download --disable-pip-version-check --only-binary=:all: --timeout 15 --retries 1 --dest wheelhouse graphifyy==0.9.124
+          cd wheelhouse
+          echo 'c810ea2a8a3cc9b6680b959d6ad783aa3bc764af3b262df3d82c0387b977cd2f  graphifyy-0.9.124-py3-none-any.whl' | sha256sum -c -
+          sha256sum *.whl > SHA256SUMS.txt
+          du -sh .
+          cd ..
+      - name: Offline smoke test on synthetic code
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv /tmp/graphify-smoke
+          /tmp/graphify-smoke/bin/python -m pip install --disable-pip-version-check --no-index --find-links=wheelhouse graphifyy==0.9.124
+          /tmp/graphify-smoke/bin/python -m pip check
+          /tmp/graphify-smoke/bin/graphify --help
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: graphify-0.9.124-linux-cp313-wheelhouse
+          path: wheelhouse/
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
