@@ -72,3 +72,12 @@ This file records a candidate result only; it is not a production qualification.
 - Therefore no production Core promotion was attempted. The candidate remains
   reversible and isolated until a signed Core release containing the executor
   delta is prepared through the existing release process.
+
+
+## Current phone gate recheck
+
+- ADB state remains authorized: RZCTB1BV9XA is present as device.
+- Current lock/input read: mInputRestricted=false and mDreamingLockscreen=false.
+- Android Accessibility remains disabled (accessibility_enabled=0).
+- POST_NOTIFICATION remains ignore.
+- No settings write or permission bypass was attempted.
