@@ -51,3 +51,13 @@ This file records a candidate result only; it is not a production qualification.
   PCRC_MOBILE_CORE_DELTA_CONTRACT.md.
 - No production Core file, bearer, grant, listener, or Android permission was
   changed by this reconciliation.
+
+
+## Additional read-only route checks
+
+- GET / on the private Tailscale origin returned HTTP 200 and the PCRC private
+  page title.
+- POST /v1/submit without credentials returned HTTP 401, confirming the
+  historical bearer gate is active.
+- No valid bearer, grant, mission, task, write, or result was sent during these
+  checks.
